@@ -102,18 +102,17 @@ if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Emscripten")
   enoki_set_native_flags()
 endif()
 
-if (CMAKE_CXX_COMPILER_ID MATCHES "Emscripten")
-  message(STATUS "TBB: using dummy implementation.")
-else()
-  # Build TBB
-  set(TBB_BUILD_STATIC ON CACHE BOOL " " FORCE)
-  set(TBB_BUILD_SHARED OFF CACHE BOOL " " FORCE)
-  set(TBB_BUILD_TBBMALLOC OFF CACHE BOOL " " FORCE)
-  set(TBB_BUILD_TBBMALLOC_PROXY OFF CACHE BOOL " " FORCE)
-  set(TBB_BUILD_TESTS OFF CACHE BOOL " " FORCE)
+if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Emscripten")
+  # Build nanothread
+  set(NANOTHREAD_STATIC ON CACHE BOOL " " FORCE)
+  set(NANOTHREAD_ENABLE_TESTS OFF CACHE BOOL " " FORCE)
 
-  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/ext/tbb ext_build/tbb)
-  set_property(TARGET tbb_static tbb_def_files PROPERTY FOLDER "dependencies")
+  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/ext/nanothread ext_build/nanothread)
+  set_property(TARGET nanothread PROPERTY FOLDER "dependencies")
+
+  message(STATUS "Nanothread: building as static library.")
+else()
+  message(STATUS "Nanothread: using Emscripten (zero-thread mode).")
 endif()
 
 if (APPLE)
@@ -178,22 +177,12 @@ include_directories(
   ${NANOGUI_EXTRA_INCS}
   # Triangle
   ${CMAKE_CURRENT_SOURCE_DIR}/ext/triangle
+  # Nanothread
+  ${CMAKE_CURRENT_SOURCE_DIR}/ext/nanothread/include
 
   # Tekari's include directory
   ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
-# Conditionaly add TBB include directory
-# if (${CMAKE_CXX_COMPILER_ID} MATCHES "Emscripten")
-  include_directories(
-    # Intel Thread Building Blocks
-    ${CMAKE_CURRENT_SOURCE_DIR}/ext/tbb_dummy/include
-  )
-# else()
-#   include_directories(
-#     # Intel Thread Building Blocks
-#     ${CMAKE_CURRENT_SOURCE_DIR}/ext/tbb/include
-#   )
-# endif()
 
 add_executable(Tekari
   MACOSX_BUNDLE
@@ -224,8 +213,6 @@ add_executable(Tekari
   include/tekari/matrix_xx.h
   include/tekari/raw_measurement.h
   include/tekari/light_theme.h
-  include/tekari/thread_pool.h
-  include/tekari/shared_queue.h
   include/tekari/common.h
   ${CMAKE_CURRENT_BINARY_DIR}/tekari_resources.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/tekari_resources.h
@@ -251,7 +238,7 @@ set_target_properties(Tekari PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT
 set_source_files_properties(resources/icons/tekari.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 
 if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Emscripten")
-  set(NANOGUI_EXTRA_LIBS ${NANOGUI_EXTRA_LIBS} tbb_static)
+  set(NANOGUI_EXTRA_LIBS ${NANOGUI_EXTRA_LIBS} nanothread)
 endif()
 
 target_link_libraries(Tekari nanogui triangle ${NANOGUI_EXTRA_LIBS})

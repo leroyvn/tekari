@@ -369,6 +369,11 @@ BSDFApplication::BSDFApplication(const vector<string>& dataset_paths, bool log_m
     set_resize_callback([this](Vector2i) { request_layout_update(); });
     set_background(m_theme->m_window_fill_focused);
 
+#if !defined(EMSCRIPTEN)
+    // Create thread pool for async dataset loading
+    m_thread_pool = pool_create(8, 1);
+#endif
+
     request_layout_update();
     open_files(dataset_paths);
 }
@@ -376,6 +381,21 @@ BSDFApplication::BSDFApplication(const vector<string>& dataset_paths, bool log_m
 BSDFApplication::~BSDFApplication()
 {
     m_framebuffer.free();
+
+#if !defined(EMSCRIPTEN)
+    // Release any pending tasks
+    for (auto& pair : m_loading_tasks) {
+        if (pair.first) {
+            task_release(pair.first);
+        }
+    }
+    m_loading_tasks.clear();
+
+    // Destroy thread pool
+    if (m_thread_pool) {
+        pool_destroy(m_thread_pool);
+    }
+#endif
 
     for (size_t i = 0; i < BSDFCanvas::MOUSE_MODE_COUNT; i++)
     {
@@ -639,24 +659,32 @@ void BSDFApplication::draw_contents() {
         });
     };
 
-    try {
-        while (true) {
-            auto new_dataset = m_datasets_to_add.try_pop();
-            if (!new_dataset->dataset)
-            {
-               open_error_window(new_dataset->error_msg);
-            }
-            else
-            {
+    // Process completed async dataset loading tasks
+    for (auto it = m_loading_tasks.begin(); it != m_loading_tasks.end(); ) {
+        Task *task = it->first;
+        auto new_dataset = it->second;
+
+        bool is_ready = false;
+#if defined(EMSCRIPTEN)
+        is_ready = true;
+#else
+        is_ready = (task == nullptr) || task_query(task);
+#endif
+
+        if (is_ready) {
+            // Task is complete, process the loaded dataset
+            if (!new_dataset->dataset) {
+                open_error_window(new_dataset->error_msg);
+            } else {
                 bool init_completed = false;
                 try {
                     init_completed = new_dataset->dataset->init();
                 } catch (std::runtime_error) {
                     init_completed = false;
                 }
-                if (!init_completed)
+                if (!init_completed) {
                     open_error_window("Error while initializing the dataset");
-                else {
+                } else {
                     add_dataset(new_dataset->dataset);
                     if (m_log_mode) {
                         new_dataset->dataset->toggle_log_view();
@@ -665,10 +693,17 @@ void BSDFApplication::draw_contents() {
                     }
                 }
             }
+
+#if !defined(EMSCRIPTEN)
+            if (task) {
+                task_release(task);
+            }
+#endif
+            it = m_loading_tasks.erase(it);
             redraw();
+        } else {
+            ++it;
         }
-    }
-    catch (std::runtime_error) {
     }
 }
 
@@ -716,12 +751,21 @@ void BSDFApplication::open_files(const vector<string>& dataset_paths)
 {
     for (const auto& dataset_path : dataset_paths)
     {
-        m_thread_pool.add_task([this, dataset_path]() {
-            auto new_dataset = make_shared<Dataset_to_add>();
+#if defined(EMSCRIPTEN)
+        // Synchronous loading for Emscripten
+        auto new_dataset = make_shared<Dataset_to_add>();
+        try_load_dataset(dataset_path, new_dataset);
+        m_loading_tasks.push_back({nullptr, new_dataset});
+        redraw();
+#else
+        // Async loading with nanothread
+        auto new_dataset = make_shared<Dataset_to_add>();
+        Task *task = drjit::do_async([this, dataset_path, new_dataset]() {
             try_load_dataset(dataset_path, new_dataset);
-            m_datasets_to_add.push(new_dataset);
             redraw();
-        });
+        }, nullptr, 0, m_thread_pool);
+        m_loading_tasks.push_back({task, new_dataset});
+#endif
     }
 }
 

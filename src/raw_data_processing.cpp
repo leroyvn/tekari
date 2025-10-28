@@ -5,12 +5,14 @@
 #include <triangle.h>
 
 #include <limits>
-#include <tbb/parallel_for.h>
+#include <nanothread/nanothread.h>
 
 TEKARI_NAMESPACE_BEGIN
 
 #define MAX_SAMPLING_DISTANCE 0.05f
 #define CORRECTION_FACTOR 1e-5
+
+namespace dr = drjit;
 
 void compute_normals(
     const Matrix3Xi& F,
@@ -55,8 +57,8 @@ void compute_normals(
         }
     }
 
-    tbb::parallel_for(tbb::blocked_range<uint32_t>(0u, (uint32_t)n_row.n_cols(), GRAIN_SIZE),
-        [&](const tbb::blocked_range<uint32_t>& range) {
+    drjit::parallel_for(drjit::blocked_range<uint32_t>(0u, (uint32_t)n_row.n_cols(), GRAIN_SIZE),
+        [&](const drjit::blocked_range<uint32_t>& range) {
             for (uint32_t i = range.begin(); i != range.end(); ++i) {
                 n_row[i] = enoki::normalize(n_row[i]);
                 ln_row[i] = enoki::normalize(ln_row[i]);
@@ -95,8 +97,8 @@ void compute_normalized_heights(
 
     RawMeasurement::Row row = raw_measurement[intensity_index+2];
     // normalize intensities
-    tbb::parallel_for(tbb::blocked_range<uint32_t>(0, (uint32_t)h_row.n_cols(), GRAIN_SIZE),
-        [&](const tbb::blocked_range<uint32_t>& range)
+    dr::parallel_for(dr::blocked_range<uint32_t>(0, (uint32_t)h_row.n_cols(), GRAIN_SIZE),
+        [&](const dr::blocked_range<uint32_t>& range)
         {
             for (uint32_t i = range.begin(); i < range.end(); ++i)
             {

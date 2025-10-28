@@ -13,9 +13,8 @@
 #include <tekari/color_map_selection_window.h>
 #include <tekari/help_window.h>
 #include <tekari/color_map.h>
-#include <tekari/shared_queue.h>
 #include <tekari/slider_2d.h>
-#include <tekari/thread_pool.h>
+#include <nanothread/nanothread.h>
 
 TEKARI_NAMESPACE_BEGIN
 
@@ -154,10 +153,9 @@ private:
     // offscreen buffer
     GLFramebuffer m_framebuffer;
 
-    SharedQueue<std::shared_ptr<Dataset_to_add>> m_datasets_to_add;
-
-    // threadpool
-    ThreadPool<8> m_thread_pool;
+    // Async dataset loading with nanothread
+    Pool *m_thread_pool = nullptr;
+    std::vector<std::pair<Task*, std::shared_ptr<Dataset_to_add>>> m_loading_tasks;
 };
 
 TEKARI_NAMESPACE_END

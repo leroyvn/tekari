@@ -1,5 +1,7 @@
 #include <tekari/selections.h>
-#include <tbb/parallel_for.h>
+#include <nanothread/nanothread.h>
+
+namespace dr = drjit;
 
 TEKARI_NAMESPACE_BEGIN
 
@@ -9,8 +11,8 @@ void set_all_points(
     VectorXf& selected_points,
     float value)
 {
-    tbb::parallel_for(tbb::blocked_range<uint32_t>(0, (uint32_t)selected_points.size(), GRAIN_SIZE),
-        [&](const tbb::blocked_range<uint32_t>& range) {
+    dr::parallel_for(dr::blocked_range<uint32_t>(0, (uint32_t)selected_points.size(), GRAIN_SIZE),
+        [&](const dr::blocked_range<uint32_t>& range) {
         for (uint32_t i = range.begin(); i < range.end(); ++i)
             selected_points[i] = value;
     });
@@ -27,8 +29,8 @@ void select_points(
 {
     cout << std::setw(50) << std::left << "Selecting points .. ";
     Timer<> timer;
-    tbb::parallel_for(tbb::blocked_range<uint32_t>(0, (uint32_t)V2D.size(), GRAIN_SIZE),
-        [&](const tbb::blocked_range<uint32_t>& range) {
+    dr::parallel_for(dr::blocked_range<uint32_t>(0, (uint32_t)V2D.size(), GRAIN_SIZE),
+        [&](const dr::blocked_range<uint32_t>& range) {
         for (uint32_t i = range.begin(); i < range.end(); ++i)
         {
             Vector3f point = get_3d_point(V2D, H, i);
@@ -63,8 +65,8 @@ void select_closest_point(
     vector<float> smallest_distances(n_threads, MAX_SELECT_DISTANCE* MAX_SELECT_DISTANCE);
     vector<int> closest_point_indices(n_threads, -1);
 
-    tbb::parallel_for(tbb::blocked_range<uint32_t>(0, (uint32_t)V2D.size(), GRAIN_SIZE),
-        [&](const tbb::blocked_range<uint32_t>& range) {
+    dr::parallel_for(dr::blocked_range<uint32_t>(0, (uint32_t)V2D.size(), GRAIN_SIZE),
+        [&](const dr::blocked_range<uint32_t>& range) {
         uint32_t thread_id = range.begin() / GRAIN_SIZE;
         for (uint32_t i = range.begin(); i < range.end(); ++i)
         {
@@ -144,7 +146,7 @@ void move_selection_along_path(bool up, VectorXf& selected_points)
 {
     cout << std::setw(50) << std::left << "Moving selection along path";
     Timer<> timer;
-    
+
     float extremity;
     if (up)
     {
@@ -215,7 +217,7 @@ size_t count_selected_points(const VectorXf& selected_points)
     for (size_t i = 0; i < selected_points.size(); ++i) {
         count += SELECTED(selected_points[i]);
     }
-    
+
     cout << "done. (took " <<  time_string(timer.value()) << ")" << endl;
     return count;
 }
